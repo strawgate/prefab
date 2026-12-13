@@ -1,0 +1,50 @@
+name: Visual Tests
+
+# Screenshots every docs preview (and a cross-section in each theme) and uploads them to
+# visualtests.dev, which compares them with main and reports on the pull request.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # the visualtests CLI uploads with the job's GitHub OIDC token
+
+jobs:
+  visual:
+    name: "Visual tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Pinned browser and fonts, so screenshots don't change with the runner image.
+    container: mcr.microsoft.com/playwright:v1.64.1-noble
+
+    defaults:
+      run:
+        working-directory: renderer
+
+    steps:
+      # actions/checkout needs git for history; without it, it downloads a tarball with none.
+      - name: Install git
+        working-directory: .
+        run: command -v git || (apt-get update && apt-get install -y --no-install-recommends git)
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 201 # visualtests finds the reference build among recent commits
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: renderer/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run test:visual
+
+      - name: Upload screenshots to visualtests
+        if: ${{ !cancelled() }}
+        run: npx visualtests upload test-results --suite docs-previews
