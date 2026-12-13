@@ -64,8 +64,13 @@ async function shoot(
   await page.evaluate(() => (window as any).__vtSettled());
   await visualtests.screenshot(name, {
     fullPage: true,
-    // Media from other sites plays on its own clock; Playwright locators reach into shadow roots.
-    mask: [page.locator("video, iframe, audio")],
+    // Media from other sites changes on its own (picsum.photos sends a random photo each time).
+    // Playwright locators reach into shadow roots.
+    mask: [
+      page.locator(
+        'video, iframe, audio, img[src^="http"]:not([src*="127.0.0.1"])',
+      ),
+    ],
     // Auto-advancing carousels move between captures.
     ignore: /"autoAdvance":[1-9]|"continuous":true/.test(json)
       ? [page.locator('[aria-roledescription="slide"]')]
