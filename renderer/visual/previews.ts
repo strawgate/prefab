@@ -19,7 +19,8 @@ const DOCS = path.resolve(import.meta.dirname, "../../docs");
 function mdxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "snippets" ? [] : mdxFiles(full);
+    if (entry.isDirectory())
+      return entry.name === "snippets" ? [] : mdxFiles(full);
     return entry.name.endsWith(".mdx") ? [full] : [];
   });
 }

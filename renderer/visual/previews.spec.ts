@@ -41,7 +41,9 @@ const THEMES = [
 
 async function shoot(
   page: import("@playwright/test").Page,
-  visualtests: { screenshot: (name: string, opts?: object) => Promise<unknown> },
+  visualtests: {
+    screenshot: (name: string, opts?: object) => Promise<unknown>;
+  },
   name: string,
   json: string,
   options: { theme?: string; dark?: boolean },
@@ -49,7 +51,10 @@ async function shoot(
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/visual/harness.html");
   await page.waitForFunction(() => (window as any).__vtReady);
-  await page.evaluate(([j, o]) => (window as any).__vtMount(j, o), [json, options] as const);
+  await page.evaluate(([j, o]) => (window as any).__vtMount(j, o), [
+    json,
+    options,
+  ] as const);
   // The preview renders inside a shadow root; wait for it to have content.
   await page.waitForFunction(() => {
     const root = document.querySelector("#host")?.shadowRoot;
@@ -70,7 +75,13 @@ async function shoot(
 
 for (const preview of previews) {
   test(`preview ${preview.name}`, async ({ page, visualtests }) => {
-    await shoot(page, visualtests, `previews/${preview.name}`, preview.json, {});
+    await shoot(
+      page,
+      visualtests,
+      `previews/${preview.name}`,
+      preview.json,
+      {},
+    );
   });
 }
 
@@ -85,7 +96,13 @@ for (const theme of THEMES) {
     test(`theme ${theme} ${preview.name}`, async ({ page, visualtests }) => {
       const options = theme === "dark" ? { dark: true } : { theme };
       const slug = theme.toLowerCase().replace(/\s+/g, "-");
-      await shoot(page, visualtests, `themes/${slug}/${preview.name}`, preview.json, options);
+      await shoot(
+        page,
+        visualtests,
+        `themes/${slug}/${preview.name}`,
+        preview.json,
+        options,
+      );
     });
   }
 }
