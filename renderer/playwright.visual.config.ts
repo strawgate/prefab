@@ -1,9 +1,8 @@
 import { defineConfig } from "@playwright/test";
-import type { VisualtestsOptions } from "@visualtests/playwright";
 
 // Visual regression tests: screenshots of every docs preview, uploaded to visualtests.dev by
 // .github/workflows/visual-tests.yml. Run locally with `npm run test:visual`.
-export default defineConfig<VisualtestsOptions>({
+export default defineConfig({
   testDir: "./visual",
   fullyParallel: true,
   workers: process.env.CI ? 4 : undefined,

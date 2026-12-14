@@ -1,5 +1,7 @@
-import { test } from "@visualtests/playwright";
-import { loadPreviews } from "./previews";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { screenshot } from "@visualtests/playwright";
+import { fileURLToPath } from "node:url";
+import { loadPreviews, type Preview } from "./previews";
 
 /**
  * Visual regression tests for the docs' component previews, uploaded to visualtests.
@@ -10,6 +12,17 @@ import { loadPreviews } from "./previews";
  */
 
 const previews = loadPreviews();
+
+type PreviewOptions = { theme?: string; dark?: boolean };
+
+declare global {
+  interface Window {
+    __vtMount?: (json: string, options: PreviewOptions) => void;
+    __vtSettled: () => Promise<void>;
+  }
+}
+
+const EXAMPLE_IMAGE_URL = "https://picsum.photos/400/300";
 
 const THEMED_PAGES = [
   "components/button",
@@ -40,37 +53,45 @@ const THEMES = [
 ];
 
 async function shoot(
-  page: import("@playwright/test").Page,
-  visualtests: {
-    screenshot: (name: string, opts?: object) => Promise<unknown>;
-  },
+  page: Page,
+  testInfo: TestInfo,
+  preview: Preview,
   name: string,
-  json: string,
-  options: { theme?: string; dark?: boolean },
+  options: PreviewOptions,
 ) {
+  const { json } = preview;
+  const imageExample = preview.name === "components/image/basic-usage";
+  if (imageExample) {
+    // Keep the photo visible in the screenshot while serving the same bytes on each run.
+    await page.route(EXAMPLE_IMAGE_URL, (route) =>
+      route.fulfill({
+        path: fileURLToPath(
+          new URL("./fixtures/example-image.svg", import.meta.url),
+        ),
+        contentType: "image/svg+xml",
+      }),
+    );
+  }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/visual/harness.html");
-  await page.waitForFunction(() => (window as any).__vtReady);
-  await page.evaluate(([j, o]) => (window as any).__vtMount(j, o), [
+  await page.waitForFunction(() => typeof window.__vtMount === "function");
+  await page.evaluate(([j, o]) => window.__vtMount!(j, o), [
     json,
     options,
   ] as const);
-  // The preview renders inside a shadow root; wait for it to have content.
-  await page.waitForFunction(() => {
-    const root = document.querySelector("#host")?.shadowRoot;
-    const mount = root?.querySelector("[data-prefab-mount]");
-    return !!mount && mount.childElementCount > 0;
-  });
-  await page.evaluate(() => (window as any).__vtSettled());
-  await visualtests.screenshot(name, {
+  await expect(
+    page.locator("#host [data-prefab-mount] > *").first(),
+  ).toBeAttached();
+  if (imageExample) {
+    const image = page.getByRole("img", { name: "Example image" });
+    await expect(image).toHaveJSProperty("naturalWidth", 400);
+  }
+  await page.evaluate(() => window.__vtSettled());
+  await screenshot(page, name, {
+    testInfo,
     fullPage: true,
-    // Media from other sites changes on its own (picsum.photos sends a random photo each time).
-    // Playwright locators reach into shadow roots.
-    mask: [
-      page.locator(
-        'video, iframe, audio, img[src^="http"]:not([src*="127.0.0.1"])',
-      ),
-    ],
+    // The audio/video controls and embedded players depend on the runner or provider.
+    mask: [page.locator("video, iframe, audio")],
     // Auto-advancing carousels move between captures.
     ignore: /"autoAdvance":[1-9]|"continuous":true/.test(json)
       ? [page.locator('[aria-roledescription="slide"]')]
@@ -79,14 +100,8 @@ async function shoot(
 }
 
 for (const preview of previews) {
-  test(`preview ${preview.name}`, async ({ page, visualtests }) => {
-    await shoot(
-      page,
-      visualtests,
-      `previews/${preview.name}`,
-      preview.json,
-      {},
-    );
+  test(`preview ${preview.name}`, async ({ page }, testInfo) => {
+    await shoot(page, testInfo, preview, `previews/${preview.name}`, {});
   });
 }
 
@@ -98,14 +113,14 @@ const themed = THEMED_PAGES.map((p) => {
 
 for (const theme of THEMES) {
   for (const preview of themed) {
-    test(`theme ${theme} ${preview.name}`, async ({ page, visualtests }) => {
+    test(`theme ${theme} ${preview.name}`, async ({ page }, testInfo) => {
       const options = theme === "dark" ? { dark: true } : { theme };
       const slug = theme.toLowerCase().replace(/\s+/g, "-");
       await shoot(
         page,
-        visualtests,
+        testInfo,
+        preview,
         `themes/${slug}/${preview.name}`,
-        preview.json,
         options,
       );
     });
