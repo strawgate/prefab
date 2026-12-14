@@ -24,6 +24,15 @@ declare global {
 
 const EXAMPLE_IMAGE_URL = "https://picsum.photos/400/300";
 
+// Capture the live examples at a reproducible moment while keeping their pixels reviewable.
+const LIVE_PREVIEWS = new Set([
+  "components/carousel/marquee",
+  "components/carousel/sized-marquee-slides",
+  "examples/server-dashboard/top",
+  "welcome/top",
+]);
+const PREVIEW_TIME = new Date("2026-01-01T00:01:00.000Z");
+
 const THEMED_PAGES = [
   "components/button",
   "components/badge",
@@ -72,13 +81,22 @@ async function shoot(
       }),
     );
   }
+  const livePreview = LIVE_PREVIEWS.has(preview.name);
+  if (livePreview) {
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00.000Z") });
+  }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/visual/harness.html");
   await page.waitForFunction(() => typeof window.__vtMount === "function");
+  if (livePreview) await page.clock.pauseAt(PREVIEW_TIME);
   await page.evaluate(([j, o]) => window.__vtMount!(j, o), [
     json,
     options,
   ] as const);
+  if (livePreview) {
+    // Flush React’s initial work while the browser clock is under test control.
+    await page.clock.runFor(2_000);
+  }
   await expect(
     page.locator("#host [data-prefab-mount] > *").first(),
   ).toBeAttached();
@@ -86,17 +104,41 @@ async function shoot(
     const image = page.getByRole("img", { name: "Example image" });
     await expect(image).toHaveJSProperty("naturalWidth", 400);
   }
-  await page.evaluate(() => window.__vtSettled());
-  await screenshot(page, name, {
+  if (
+    preview.name === "examples/server-dashboard/top" ||
+    preview.name === "welcome/top"
+  ) {
+    // The browser's CSS transitions use real time even while the JS clock is paused.
+    // Suppress the progress transition in this fixture before advancing the live metrics.
+    await page.locator("#host").evaluate((host) => {
+      const style = document.createElement("style");
+      style.textContent =
+        ".pf-progress-indicator { transition: none !important; }";
+      host.shadowRoot?.append(style);
+    });
+  }
+  if (preview.name === "examples/server-dashboard/top") {
+    await expect(page.getByText("CPU: 15%", { exact: true })).toBeVisible();
+    await page.clock.runFor(400);
+    await expect(page.getByText("CPU: 19%", { exact: true })).toBeVisible();
+  } else if (preview.name === "welcome/top") {
+    await expect(page.getByText("20% used", { exact: true })).toBeVisible();
+    await page.clock.runFor(400);
+    await expect(page.getByText("23% used", { exact: true })).toBeVisible();
+  }
+  if (!livePreview) await page.evaluate(() => window.__vtSettled());
+  const capture = await screenshot(page, name, {
     testInfo,
     fullPage: true,
     // The audio/video controls and embedded players depend on the runner or provider.
     mask: [page.locator("video, iframe, audio")],
-    // Auto-advancing carousels move between captures.
-    ignore: /"autoAdvance":[1-9]|"continuous":true/.test(json)
-      ? [page.locator('[aria-roledescription="slide"]')]
-      : [],
+    // Other auto-advancing examples still run on the real clock.
+    ignore:
+      !livePreview && /"autoAdvance":[1-9]|"continuous":true/.test(json)
+        ? [page.locator('[aria-roledescription="slide"]')]
+        : [],
   });
+  if (livePreview) expect(capture.evidence.motion, name).toBe("none");
 }
 
 for (const preview of previews) {
