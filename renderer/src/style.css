@@ -306,7 +306,7 @@
 }
 
 .pf-card-title {
-  @apply text-base leading-snug font-medium group-data-[size=sm]/card:text-sm;
+  @apply text-base leading-snug font-semibold group-data-[size=sm]/card:text-sm;
 }
 
 .pf-card-description {
