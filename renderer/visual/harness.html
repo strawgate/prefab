@@ -5,7 +5,7 @@
   html,
   body {
     margin: 0;
-    background: #fff;
+    background: #f4ecd9;
   }
   #host {
     width: 680px;
@@ -27,7 +27,7 @@
       parsed.css = [...[].concat(parsed.css ?? []), preset.css];
       if (preset.mode) isDark = preset.mode === "dark";
     }
-    if (isDark) document.body.style.background = "#0a0a0a";
+    if (isDark) document.body.style.background = "#17293b";
     const host = document.querySelector("#host");
     mountPreview(host, JSON.stringify(parsed), { dark: isDark });
   };
